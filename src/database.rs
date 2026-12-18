@@ -1,7 +1,8 @@
 use async_trait::async_trait;
 use hbb_common::{log, ResultType};
 use sqlx::{
-    sqlite::SqliteConnectOptions, ConnectOptions, Connection, Error as SqlxError, SqliteConnection,
+    sqlite::SqliteConnectOptions, ConnectOptions, Connection, Error as SqlxError, Row,
+    SqliteConnection,
 };
 use std::{ops::DerefMut, str::FromStr};
 //use sqlx::postgres::PgPoolOptions;
@@ -140,6 +141,28 @@ impl Database {
         .execute(self.pool.get().await?.deref_mut())
         .await?;
         Ok(())
+    }
+
+    pub async fn delete_peers_before(&self, ttl_secs: u64) -> ResultType<Vec<String>> {
+        let modifiers = format!("-{} seconds", ttl_secs);
+        let mut conn = self.pool.get().await?;
+        let rows = sqlx::query("select id from peer where created_at < datetime('now', ?)")
+            .bind(&modifiers)
+            .fetch_all(conn.deref_mut())
+            .await?;
+        let mut ids = Vec::new();
+        for row in rows {
+            if let Ok(id) = row.try_get::<String, _>("id") {
+                ids.push(id);
+            }
+        }
+        if !ids.is_empty() {
+            sqlx::query("delete from peer where created_at < datetime('now', ?)")
+                .bind(&modifiers)
+                .execute(conn.deref_mut())
+                .await?;
+        }
+        Ok(ids)
     }
 }
 

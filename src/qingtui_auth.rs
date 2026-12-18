@@ -4,10 +4,25 @@ use std::time::Duration;
 
 const DEFAULT_TIMEOUT_MS: u64 = 3_000;
 
+const DEFAULT_PEER_TTL_SECS: u64 = 7_200;
+
 pub fn enabled() -> bool {
     get_arg_or("QINGTUI_AUTH_ENABLED", "N".to_owned())
         .trim()
         .eq_ignore_ascii_case("Y")
+}
+
+// Registered peer records (id/pk) older than this are removed periodically.
+// 0 disables the cleanup.
+pub fn peer_ttl_secs() -> u64 {
+    get_arg_or(
+        "QINGTUI_PEER_TTL_SECS",
+        DEFAULT_PEER_TTL_SECS.to_string(),
+    )
+    .trim()
+    .parse::<u64>()
+    .ok()
+    .unwrap_or(DEFAULT_PEER_TTL_SECS)
 }
 
 fn timeout() -> Duration {

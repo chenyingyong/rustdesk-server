@@ -65,6 +65,7 @@ type Receiver = mpsc::UnboundedReceiver<Data>;
 static ROTATION_RELAY_SERVER: AtomicUsize = AtomicUsize::new(0);
 type RelayServers = Vec<String>;
 const CHECK_RELAY_TIMEOUT: u64 = 3_000;
+const PEER_CLEAN_INTERVAL: u64 = 300_000;
 static ALWAYS_USE_RELAY: AtomicBool = AtomicBool::new(false);
 const MAX_RELAY_UUID_LEN: usize = 128;
 
@@ -332,6 +333,7 @@ impl RendezvousServer {
         key: &str,
     ) -> LoopFailure {
         let mut timer_check_relay = interval(Duration::from_millis(CHECK_RELAY_TIMEOUT));
+        let mut timer_clean_peers = interval(Duration::from_millis(PEER_CLEAN_INTERVAL));
         loop {
             tokio::select! {
                 _ = timer_check_relay.tick() => {
@@ -341,6 +343,17 @@ impl RendezvousServer {
                         tokio::spawn(async move {
                             check_relay_servers(rs, tx).await;
                         });
+                    }
+                }
+                _ = timer_clean_peers.tick() => {
+                    if qingtui_auth::enabled() {
+                        let ttl = qingtui_auth::peer_ttl_secs();
+                        if ttl > 0 {
+                            let pm = self.pm.clone();
+                            tokio::spawn(async move {
+                                pm.clean_expired_peers(ttl).await;
+                            });
+                        }
                     }
                 }
                 Some(data) = rx.recv() => {

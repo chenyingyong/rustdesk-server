@@ -180,4 +180,24 @@ impl PeerMap {
     pub(crate) async fn is_in_memory(&self, id: &str) -> bool {
         self.map.read().await.contains_key(id)
     }
+
+    pub(crate) async fn clean_expired_peers(&self, ttl_secs: u64) {
+        match self.db.delete_peers_before(ttl_secs).await {
+            Ok(ids) => {
+                if !ids.is_empty() {
+                    log::info!(
+                        "qingtui: removed {} expired peer(s), ttl={}s: {:?}",
+                        ids.len(),
+                        ttl_secs,
+                        ids
+                    );
+                    let mut map = self.map.write().await;
+                    for id in ids {
+                        map.remove(&id);
+                    }
+                }
+            }
+            Err(err) => log::error!("qingtui: failed to clean expired peers: {}", err),
+        }
+    }
 }
