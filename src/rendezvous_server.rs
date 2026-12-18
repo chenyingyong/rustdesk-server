@@ -1027,6 +1027,23 @@ impl RendezvousServer {
         key: &str,
         ws: bool,
     ) -> ResultType<()> {
+        if qingtui_auth::enabled() {
+            if ph.qingtui_token.is_empty() {
+                log::warn!("qingtui auth: reject punch {} with empty token", ph.id);
+                return self.send_punch_hole_auth_failed(addr).await;
+            }
+            match qingtui_auth::verify(&ph.qingtui_token).await {
+                Some(account_id) => log::info!(
+                    "qingtui auth: punch {} verified, accountId={}",
+                    ph.id,
+                    account_id
+                ),
+                None => {
+                    log::warn!("qingtui auth: punch {} rejected", ph.id);
+                    return self.send_punch_hole_auth_failed(addr).await;
+                }
+            }
+        }
         let (msg, to_addr) = self.handle_punch_hole_request(addr, ph, key, ws).await?;
         if let Some(addr) = to_addr {
             self.tx.send(Data::Msg(msg.into(), addr))?;
@@ -1034,6 +1051,15 @@ impl RendezvousServer {
             self.send_to_tcp_sync(msg, addr).await?;
         }
         Ok(())
+    }
+
+    async fn send_punch_hole_auth_failed(&mut self, addr: SocketAddr) -> ResultType<()> {
+        let mut msg_out = RendezvousMessage::new();
+        msg_out.set_punch_hole_response(PunchHoleResponse {
+            failure: punch_hole_response::Failure::QINGTUI_AUTH_FAILED.into(),
+            ..Default::default()
+        });
+        self.send_to_tcp_sync(msg_out, addr).await
     }
 
     #[inline]
