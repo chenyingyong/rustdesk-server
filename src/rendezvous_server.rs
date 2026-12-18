@@ -255,6 +255,16 @@ impl RendezvousServer {
                 "N"
             }
         );
+        if qingtui_auth::enabled() {
+            log::info!(
+                "qingtui auth enabled: url={}, peer_ttl={}s, clean_interval={}s",
+                get_arg_or("QINGTUI_AUTH_URL", String::new()).trim(),
+                qingtui_auth::peer_ttl_secs(),
+                PEER_CLEAN_INTERVAL / 1000
+            );
+        } else {
+            log::info!("qingtui auth disabled");
+        }
         if test_addr.to_lowercase() != "no" {
             let test_addr = if test_addr.is_empty() {
                 listener.local_addr()?
